@@ -42,7 +42,7 @@ export default function burgerMainMenu() {
           <Pressable
             key="shop"
             onPress={() => {
-              router.push("/(tabs)/shop");
+              router.push("/shop");
             }}
             style={styles.pressableIcon}
           >
@@ -79,7 +79,12 @@ export default function burgerMainMenu() {
           <Pressable></Pressable>
         </View>
         <View>
-          <Pressable style={styles.pressableIcon}>
+          <Pressable 
+          key="settings"
+          onPress={() => {
+            router.push("/settings");
+          }}
+          style={styles.pressableIcon}>
             <Ionicons
               name="cog-outline"
               size={50}

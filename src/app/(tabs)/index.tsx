@@ -14,6 +14,7 @@ import CardBox from "../../components/CardBox";
 import CollectionSearchBar from "../../components/CollectionSearchBar";
 import { useRouter } from "expo-router";
 import { lorcanaCardImages, pokemonCardImages, riftboundCardImages } from "../../constants/CardImages";
+import { useAuth } from "../../context/AuthContext";
 
 {
   /*
@@ -38,6 +39,8 @@ import { lorcanaCardImages, pokemonCardImages, riftboundCardImages } from "../..
 
 export default function Index() {
   const router = useRouter();
+  const { user } = useAuth();
+  
   return (
       <SafeAreaView style={styles.container}>
         <View style={styles.header}>
@@ -49,8 +52,9 @@ export default function Index() {
             </Pressable>
             
           </View>
-          <View style={styles.headerUserName}>
-            <Text style={styles.userName}>Smeagol Reagol Rolkien Tolkien</Text>
+          {/* Display the user's email if available otherwise show a default error message */}
+          <View style={styles.headerUserEmail}>
+            <Text style={styles.userEmail}>{user?.email || "No email available"}</Text>
           </View>
         <CollectionSearchBar mainSearch="Quick Search" subSearch="Game" />
         </View>
@@ -90,11 +94,11 @@ const styles = StyleSheet.create({
     fontWeight: "bold",
     color: "#1E293B",
   },
-  headerUserName: {
+  headerUserEmail: {
     width: "100%",
     alignItems: "center",
   },
-  userName: {
+  userEmail: {
     fontFamily: "Oswald",
     fontSize: 18,
     fontWeight: "bold",

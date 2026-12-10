@@ -1,8 +1,8 @@
 {
   "expo": {
-    "name": "Assignment2",
-    "slug": "Assignment2",
-    "scheme": "Assignment2",
+    "name": "Assignment4",
+    "slug": "Assignment4",
+    "scheme": "Assignment4",
     "version": "1.0.0",
     "orientation": "portrait",
     "icon": "./assets/icon.png",
@@ -23,7 +23,8 @@
       "favicon": "./assets/favicon.png"
     },
     "plugins": [
-      "expo-router"
+      "expo-router",
+      "@react-native-community/datetimepicker"
     ]
   }
 }
