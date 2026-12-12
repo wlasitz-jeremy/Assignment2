@@ -1,4 +1,7 @@
--- Drop existing tables in reverse dependency order so you can re-run this script cleanly
+-- 1. Drop existing trigger, function, and tables cleanly
+DROP TRIGGER IF EXISTS on_auth_user_created ON auth.users;
+DROP FUNCTION IF EXISTS public.handle_new_user();
+
 DROP TABLE IF EXISTS deck_cards CASCADE;
 DROP TABLE IF EXISTS decks CASCADE;
 DROP TABLE IF EXISTS sports_cards CASCADE;
@@ -14,12 +17,11 @@ DROP TABLE IF EXISTS games CASCADE;
 DROP TABLE IF EXISTS user_profiles CASCADE;
 DROP TABLE IF EXISTS users CASCADE;
 
--- Creates the users table
+-- 2. Users table linked directly to Supabase Auth
 CREATE TABLE users (
-    user_id SERIAL PRIMARY KEY,
+    user_id UUID PRIMARY KEY REFERENCES auth.users(id) ON DELETE CASCADE,
     username VARCHAR(50) NOT NULL UNIQUE,
     email VARCHAR(255) NOT NULL UNIQUE,
-    password_hash VARCHAR(255) NOT NULL,
     first_name VARCHAR(100),
     last_name VARCHAR(100),
     created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
@@ -28,9 +30,9 @@ CREATE TABLE users (
         CHECK (account_status IN ('ACTIVE', 'SUSPENDED', 'DELETED'))
 );
 
--- Creates the user_profiles table
+-- 3. User profiles table
 CREATE TABLE user_profiles (
-    user_id INT PRIMARY KEY,
+    user_id UUID PRIMARY KEY,
     display_name VARCHAR(100),
     profile_image_url VARCHAR(500),
     bio TEXT,
@@ -41,7 +43,7 @@ CREATE TABLE user_profiles (
         ON DELETE CASCADE
 );
 
--- Creates the games lookup table
+-- 4. Games lookup table
 CREATE TABLE games (
     game_id SERIAL PRIMARY KEY,
     game_name VARCHAR(100) NOT NULL UNIQUE,
@@ -50,7 +52,7 @@ CREATE TABLE games (
     active BOOLEAN DEFAULT TRUE
 );
 
--- Inserts the currently supported games
+-- Insert supported games
 INSERT INTO games (game_name, category)
 VALUES
 ('Magic: The Gathering', 'TCG'),
@@ -60,10 +62,10 @@ VALUES
 ('Yu-Gi-Oh!', 'TCG'),
 ('Sports Cards', 'SPORTS');
 
--- Creates the cards table
+-- 5. Cards table
 CREATE TABLE cards (
     card_id SERIAL PRIMARY KEY,
-    user_id INT NOT NULL,
+    user_id UUID NOT NULL,
     game_id INT NOT NULL,
     name VARCHAR(255) NOT NULL,
     set_code VARCHAR(25),
@@ -89,7 +91,7 @@ CREATE TABLE cards (
         REFERENCES games(game_id)
 );
 
--- Creates the card_catalog table
+-- 6. Card catalog table
 CREATE TABLE card_catalog (
     card_id SERIAL PRIMARY KEY,
     game_id INT NOT NULL,
@@ -109,10 +111,10 @@ CREATE TABLE card_catalog (
     UNIQUE(game_id, external_id)
 );
 
--- Creates the user_cards table
+-- 7. User cards table
 CREATE TABLE user_cards (
     user_card_id SERIAL PRIMARY KEY,
-    user_id INT NOT NULL,
+    user_id UUID NOT NULL,
     card_id INT NOT NULL,
     quantity INT NOT NULL DEFAULT 1,
     card_condition VARCHAR(30)
@@ -138,7 +140,7 @@ CREATE TABLE user_cards (
     UNIQUE(user_id, card_id)
 );
 
--- Magic specific table
+-- 8. Magic specific table
 CREATE TABLE mtg_cards (
     card_id INT PRIMARY KEY,
     foil VARCHAR(20),
@@ -149,7 +151,7 @@ CREATE TABLE mtg_cards (
         ON DELETE CASCADE
 );
 
--- Pokemon specific table
+-- 9. Pokemon specific table
 CREATE TABLE pokemon_cards (
     card_id INT PRIMARY KEY,
     hp INT,
@@ -161,7 +163,7 @@ CREATE TABLE pokemon_cards (
         ON DELETE CASCADE
 );
 
--- Lorcana specific table
+-- 10. Lorcana specific table
 CREATE TABLE lorcana_cards (
     card_id INT PRIMARY KEY,
     ink_cost INT,
@@ -177,7 +179,7 @@ CREATE TABLE lorcana_cards (
         ON DELETE CASCADE
 );
 
--- Riftbound specific table
+-- 11. Riftbound specific table
 CREATE TABLE riftbound_cards (
     card_id INT PRIMARY KEY,
     champion VARCHAR(100),
@@ -190,7 +192,7 @@ CREATE TABLE riftbound_cards (
         ON DELETE CASCADE
 );
 
--- Yu-Gi-Oh! specific table
+-- 12. Yu-Gi-Oh! specific table
 CREATE TABLE yugioh_cards (
     card_id INT PRIMARY KEY,
     attribute_name VARCHAR(50),
@@ -205,7 +207,7 @@ CREATE TABLE yugioh_cards (
         ON DELETE CASCADE
 );
 
--- Sports Card specific table
+-- 13. Sports Card specific table
 CREATE TABLE sports_cards (
     card_id INT PRIMARY KEY,
     sport VARCHAR(50),
@@ -223,10 +225,10 @@ CREATE TABLE sports_cards (
         ON DELETE CASCADE
 );
 
--- Decks table
+-- 14. Decks table
 CREATE TABLE decks (
     deck_id SERIAL PRIMARY KEY,
-    user_id INT NOT NULL,
+    user_id UUID NOT NULL,
     deck_name VARCHAR(100) NOT NULL,
     format VARCHAR(50),
 
@@ -237,7 +239,7 @@ CREATE TABLE decks (
         ON DELETE CASCADE
 );
 
--- Deck cards table
+-- 15. Deck cards table
 CREATE TABLE deck_cards (
     deck_id INT,
     card_id INT,
@@ -254,7 +256,7 @@ CREATE TABLE deck_cards (
         ON DELETE CASCADE
 );
 
--- Indexes
+-- 16. Indexes
 CREATE INDEX idx_catalog_name ON card_catalog(name);
 CREATE INDEX idx_catalog_game_name ON card_catalog(game_id, name);
 CREATE INDEX idx_user_cards_user ON user_cards(user_id);
@@ -262,3 +264,41 @@ CREATE INDEX idx_user_cards_card ON user_cards(card_id);
 CREATE INDEX idx_user_cards_user_card ON user_cards(user_id, card_id);
 CREATE INDEX idx_decks_user ON decks(user_id);
 CREATE INDEX idx_sports_player ON sports_cards(player_name);
+
+-- 17. Trigger function to sync new Supabase Auth signups into public.users & public.user_profiles
+CREATE OR REPLACE FUNCTION public.handle_new_user()
+RETURNS TRIGGER
+LANGUAGE plpgsql
+SECURITY DEFINER SET search_path = public
+AS $$
+DECLARE
+    generated_username VARCHAR(50);
+BEGIN
+    generated_username := COALESCE(
+        NEW.raw_user_meta_data->>'username',
+        LEFT(SPLIT_PART(NEW.email, '@', 1), 35) || '_' || LEFT(NEW.id::text, 6)
+    );
+
+    INSERT INTO public.users (user_id, username, email, first_name, last_name)
+    VALUES (
+        NEW.id,
+        generated_username,
+        NEW.email,
+        NEW.raw_user_meta_data->>'first_name',
+        NEW.raw_user_meta_data->>'last_name'
+    );
+
+    INSERT INTO public.user_profiles (user_id, display_name)
+    VALUES (
+        NEW.id,
+        generated_username
+    );
+
+    RETURN NEW;
+END;
+$$;
+
+CREATE TRIGGER on_auth_user_created
+    AFTER INSERT ON auth.users
+    FOR EACH ROW EXECUTE PROCEDURE public.handle_new_user();
+    
